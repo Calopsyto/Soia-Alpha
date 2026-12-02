@@ -4,217 +4,336 @@
 
 ![Python](https://img.shields.io/badge/Python-3.10+-blue?style=for-the-badge&logo=python)
 ![Status](https://img.shields.io/badge/Status-Alpha-orange?style=for-the-badge)
-![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-lightgrey?style=for-the-badge)
-![Shell](https://img.shields.io/badge/Shell-Bash%20%7C%20Zsh%20%7C%20Fish-success?style=for-the-badge)
+![Platform](https://img.shields.io/badge/Platform-Linux-lightgrey?style=for-the-badge)
+![AI](https://img.shields.io/badge/AI-Ollama%20Local-success?style=for-the-badge)
 
-### Intelligent Personal Assistant and Automation System
+### Assistente pessoal local com automação e acesso controlado ao computador
 
 </div>
 
 ---
 
-# Overview
+## Visão geral
 
-**Soia** is a personal assistant built with Python focused on automation, workflow optimization, and developer productivity.
+A Soia é uma CLI em Python que combina IA local pelo Ollama com ferramentas de arquivos, terminal, sistema e aplicativos. A IA não executa código livremente: ela pode apenas solicitar ações registradas, cujos argumentos e permissões são validados fora do modelo.
 
-The project aims to provide a terminal-based assistant capable of organizing tasks, assisting with development workflows, and simplifying repetitive operations directly from the command line.
+O acesso ao PC é **negado por padrão**. Antes do primeiro uso local, a Soia pergunta quais recursos podem ser utilizados. Recusar o acesso não impede a conversa com a IA.
 
----
+## Principais recursos
 
-# Features
+- Chat interativo ou pontual com Ollama local.
+- Consentimento separado por categoria e revogação completa.
+- Pastas autorizadas, com bloqueio de caminhos externos e links simbólicos de escape.
+- Listagem, busca por nome e conteúdo, leitura e escrita de arquivos.
+- Criação de pastas, movimentação e organização por tipo de arquivo.
+- Simulação (`--dry-run`), prévia de alterações e diff antes de sobrescrever.
+- Desfazimento de criações e movimentações compatíveis.
+- Terminal sem `shell=True`, com confirmação, timeout e saída limitada.
+- Métricas de CPU, memória, discos, rede e processos.
+- Abertura confirmada de URLs, arquivos e aplicativos.
+- Histórico local de decisões com redação de dados sensíveis.
+- Comandos Git e geradores de projetos frontend.
+- Testes automatizados para segurança e comportamento da CLI.
 
-## Automation
-Automate repetitive workflows and terminal tasks.
+## Requisitos
 
-## Personal Assistance
-Execute commands, organize information, and assist daily activities.
+- Linux.
+- Python 3.10 ou superior.
+- Git.
+- Ollama apenas para os recursos de IA.
 
-## Terminal Integration
-Run the assistant globally through a simple shell command.
+## Instalação
 
-## Multi-Shell Support
-Compatible with Bash, Zsh, and Fish shell environments.
+### Instalador automático
 
----
-
-# Technologies
-
-## Backend
-- Python
-
-## Environment
-- Virtual Environment (venv)
-
-## Tools
-- Git
-- Shell Scripting
-
----
-
-# Installation (Recommended)
-
-The easiest way to install Soia is through the automatic installer.
-
----
-
-## 1. Download the Installer
-
-Using `curl`:
+Baixe e inspecione o instalador antes de executá-lo:
 
 ```bash
-curl -O https://raw.githubusercontent.com/ArthurEnzol/Soia-Alpha/main/instalar-soia.sh
+curl -O https://raw.githubusercontent.com/ArthurEnzol/Soia-Alpha/main/instalador-soia.sh
+less instalador-soia.sh
+chmod +x instalador-soia.sh
+./instalador-soia.sh
 ```
 
-Or using `wget`:
+O instalador cria ou atualiza `~/Soia-Alpha`, prepara `.venv` e instala o comando `soia` em `~/.local/bin`.
+
+Se necessário, adicione ao seu shell:
 
 ```bash
-wget https://raw.githubusercontent.com/ArthurEnzol/Soia-Alpha/main/instalar-soia.sh
+export PATH="$HOME/.local/bin:$PATH"
 ```
 
----
-
-## 2. Run the Installer
+### Instalação manual
 
 ```bash
-chmod +x instalar-soia.sh
-./instalar-soia.sh
+git clone https://github.com/ArthurEnzol/Soia-Alpha.git
+cd Soia-Alpha
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python main.py --help
 ```
 
----
+## Configurar a IA local
 
-# What the Installer Does
-
-The installer automatically:
-
-- Creates the `~/SOIA` directory
-- Clones the project repository
-- Configures the `soia` command globally
-- Detects Bash, Zsh, or Fish shell
-- Prepares the virtual environment
-- Leaves the system ready for use
-
----
-
-# Usage
-
-After installation, run Soia from any directory:
+Instale o Ollama seguindo a [documentação oficial](https://ollama.com/download). A Soia não executa scripts remotos de instalação automaticamente.
 
 ```bash
-soia
+ollama serve
+ollama pull llama3.1:8b
 ```
 
----
-
-## Run in Another Project Directory
+Em outro terminal:
 
 ```bash
-soia /path/to/project
+soia chat
 ```
 
----
-
-## Debug Mode
+Configurações opcionais:
 
 ```bash
-soia --modo debug
+export SOIA_MODEL="llama3.1:8b"
+export SOIA_OLLAMA_HOST="http://127.0.0.1:11434"
 ```
 
----
+`SOIA_OLLAMA_HOST` aceita somente `127.0.0.1`, `localhost` ou `::1`. Servidores remotos são recusados para evitar o envio acidental de conversas e conteúdos locais.
 
-## Help Command
+## Consentimento e privacidade
+
+Na primeira execução interativa, ou antes da primeira ação local, a Soia pergunta separadamente sobre:
+
+| Permissão | Finalidade |
+|---|---|
+| `system.read` | Consultar métricas e processos do sistema |
+| `files.read` | Listar, pesquisar e ler arquivos |
+| `files.write` | Criar, editar, mover e organizar arquivos |
+| `process.execute` | Executar comandos no terminal |
+| `apps.open` | Abrir URLs, arquivos e aplicativos |
+
+Todas começam desativadas. A pasta atual só é autorizada se o usuário confirmar. Outras pastas podem ser adicionadas depois:
 
 ```bash
-soia --ajuda
+soia permissions --allow-root /caminho/da/pasta
+soia permissions --remove-root /caminho/da/pasta
 ```
 
----
-
-# Updating Soia
-
-To update the project in the future, simply run the installer again:
+Revisar ou reconfigurar:
 
 ```bash
-./instalar-soia.sh
+soia permissions
+soia permissions --setup
 ```
 
-Or manually update the repository:
+Revogar todos os acessos e pastas:
 
 ```bash
-cd ~/SOIA/Soia-Alpha
-git pull
+soia permissions --revoke
 ```
 
----
+### Proteções padrão
 
-# Requirements
+- A raiz do sistema não pode ser autorizada como pasta de trabalho.
+- Diretórios como `/etc`, `/proc`, `/sys`, `/dev` e `/usr` são protegidos.
+- `.env`, chaves privadas, arquivos de credenciais e pastas como `.ssh` e `.gnupg` são bloqueados.
+- As próprias permissões, o histórico e o journal da Soia não podem ser alterados pelas ferramentas de arquivos.
+- Buscas não seguem links simbólicos para fora da pasta autorizada.
+- A IA não pode chamar `exec`, executar scripts memorizados ou criar novas ferramentas em tempo de execução.
 
-- Python 3.10+
-- Git
-- Virtual Environment (`venv`)
-- Linux-based environment
-- Bash, Zsh, or Fish shell
+### Onde os dados ficam
 
----
+Por padrão:
 
-# Project Structure
+```text
+~/.config/soia/permissions.json
+~/.local/state/soia/audit.jsonl
+~/.local/state/soia/operations.json
+```
+
+As variáveis `SOIA_CONFIG_HOME` e `SOIA_STATE_HOME` permitem alterar essas localizações.
+
+O histórico registra horário, ação, permissão, resultado e caminhos necessários para auditoria. Conteúdos de arquivos, tokens e senhas são redigidos. Para comandos, são guardados apenas o executável e a quantidade de argumentos; para URLs, somente esquema e host.
+
+## Uso
+
+### Chat com IA
+
+Conversa interativa:
 
 ```bash
-~/SOIA/
-└── Soia-Alpha/
-    ├── main.py
-    ├── config.json
-    ├── instalar-soia.sh
-    ├── .venv/
-    └── ...
+soia chat
 ```
 
----
+Mensagem pontual:
 
-# Concepts Practiced
+```bash
+soia chat "Quais arquivos Python existem nesta pasta?"
+```
 
-- Python Automation
-- Shell Scripting
-- CLI Development
-- Environment Configuration
-- Linux Terminal Integration
-- Virtual Environment Management
+Simular ações sem aplicar alterações:
 
----
+```bash
+soia chat --dry-run "Organize esta pasta por tipo de arquivo"
+```
 
-# Future Improvements
+No modo interativo, use `/limpar` para apagar o histórico em memória e `/sair` para encerrar.
 
-- AI-powered workflow assistance
-- Plugin system
-- Voice interaction support
-- Cross-platform support
-- Docker support
-- GUI interface
-- Cloud synchronization
+### Arquivos
 
----
+```bash
+soia files list /caminho/autorizado
+soia files list . --json
+soia files search "relatorio" --path .
+soia files search-content "TODO" --path .
+soia files read ./notas.txt
+```
 
-# Support
+Criar ou alterar:
 
-If you encounter installation issues or bugs, feel free to open an Issue in the repository.
+```bash
+soia files write ./nota.txt --content "Minha anotação"
+soia files write ./nota.txt --content "Novo texto" --overwrite
+soia files mkdir ./documentos
+soia files move ./nota.txt ./documentos/nota.txt
+```
 
----
+Organizar e simular:
 
-# Contributing
+```bash
+soia files organize . --dry-run
+soia files organize .
+soia files undo --dry-run
+soia files undo
+```
 
-Contributions are welcome.
+Sobrescrita exige `--overwrite` e confirmação. O `undo` não remove um arquivo criado pela Soia se seu conteúdo tiver sido modificado posteriormente. Substituições de conteúdo não são desfeitas automaticamente.
 
-Feel free to fork the repository and submit improvements through pull requests.
+### Terminal
 
----
+Use `--` para separar as opções da Soia do comando:
 
-# License
+```bash
+soia run --cwd /caminho/autorizado -- git status --short
+soia run --dry-run -- python3 --version
+```
 
-This project is licensed under the MIT License.
+A execução usa argumentos separados e `shell=False`, sem operadores de shell, `sudo` ou entrada interativa oculta. Comandos propostos pela IA possuem uma lista restrita e operações Git limitadas à leitura.
 
----
+**Importante:** um comando digitado diretamente pelo usuário ainda executa com as permissões da conta do sistema operacional e **não é um sandbox**. A prévia e a confirmação não tornam um comando desconhecido seguro. Revise sempre o executável, os argumentos e o diretório.
 
-<div align="center">
+### Sistema
 
-Built with Python and terminal automation.
+```bash
+soia system
+soia system --processes --limit 10
+soia infosystem
+soia system --json
+```
 
-</div>
+`infosystem` abre o painel ao vivo; pressione Enter para sair. A listagem de processos não coleta linhas de comando ou seus argumentos.
+
+### Aplicativos e links
+
+```bash
+soia open "https://github.com/ArthurEnzol/Soia-Alpha"
+soia open ./documento.txt
+soia launch firefox
+```
+
+Essas ações exigem `apps.open` e confirmação. Arquivos também precisam de `files.read` e devem estar em uma pasta autorizada.
+
+### Histórico
+
+```bash
+soia history
+soia history --limit 50
+soia history --json
+```
+
+### Git e projetos
+
+Os comandos antigos continuam disponíveis e agora passam pela política do terminal:
+
+```bash
+soia git --status
+soia git --add .
+soia git --commit "feat: descrever alteração"
+soia git --push --branch main
+```
+
+Criar estruturas frontend:
+
+```bash
+soia create --type frontend --tech react --path ./meu-app
+soia create --type frontend --tech typescript --path ./meu-app-ts
+soia create --type frontend --tech nextjs --path ./meu-app-next
+```
+
+O Project Builder interrompe a operação se encontrar arquivos que seriam substituídos.
+
+## Ajuda e saída JSON
+
+Todos os comandos aceitam `--help` ou `--ajuda` sem iniciar o consentimento:
+
+```bash
+soia --help
+soia files --help
+soia files search-content --help
+```
+
+Consultas frequentes também oferecem `--json`, incluindo listagem, buscas, leitura, sistema, terminal e histórico.
+
+## Desenvolvimento e testes
+
+```bash
+source .venv/bin/activate
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+A suíte cobre, entre outros casos:
+
+- Consentimento negado e revogação.
+- Bloqueio de arquivos protegidos e escape por symlink.
+- Confirmação e simulação de operações.
+- Prevenção de injeção de shell.
+- Argumentos Git destrutivos propostos pela IA.
+- Respostas malformadas ou código gerado pelo modelo sem execução.
+- Redação do histórico de auditoria.
+- Proteção contra sobrescrita nos geradores de projetos.
+
+## Estrutura principal
+
+```text
+Soia-Alpha/
+├── main.py                 # CLI Typer
+├── src/
+│   ├── actions/            # Arquivos, terminal, sistema, apps e registro
+│   ├── core/               # Integração estruturada com Ollama
+│   ├── security/           # Consentimento, política e auditoria
+│   ├── ui/                 # Chat, menus, prévias e confirmações
+│   └── utils/              # Configuração e geradores de projetos
+├── tests/
+├── requirements.txt
+└── requirements-dev.txt
+```
+
+## Limites atuais
+
+- O foco desta versão é Linux e terminal.
+- Não há controle remoto, acesso oculto ou elevação de privilégios.
+- A qualidade das respostas depende do modelo local e de sua capacidade de produzir JSON válido.
+- Permissões e confirmações reduzem riscos, mas não substituem backups, contas com privilégios mínimos ou sandbox do sistema operacional.
+
+## Convenção de commits
+
+O projeto utiliza Conventional Commits com mensagens informativas, por exemplo:
+
+```text
+feat(files): adicionar busca textual em arquivos autorizados
+fix(security): impedir contorno de escopo por comandos da IA
+docs(readme): documentar permissões e novos comandos
+```
+
+## Licença
+
+MIT.
