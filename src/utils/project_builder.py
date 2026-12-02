@@ -1,119 +1,149 @@
-import os
+"""Geradores de projetos frontend com proteção contra sobrescrita."""
+
 from pathlib import Path
+
 from src.core.constants import (
-    HTML_TEMPLATE, CSS_TEMPLATE, JS_TEMPLATE,
-    NEXT_LAYOUT, NEXT_PAGE, NEXT_CONFIG, NEXT_GLOBALS_CSS, NEXT_PACKAGE_JSON, NEXT_TS_CONFIG, TAILWIND_CONFIG,
-    TS_APP, TS_INDEX_HTML, TS_MAIN, TS_PACKAGE_JSON, TS_VITE_CONFIG,
-    REACT_APP, REACT_MAIN, REACT_PACKAGE_JSON, REACT_VITE_CONFIG, REACT_INDEX_HTML, REACT_INDEX_CSS
+    CSS_TEMPLATE,
+    HTML_TEMPLATE,
+    JS_TEMPLATE,
+    NEXT_CONFIG,
+    NEXT_GLOBALS_CSS,
+    NEXT_LAYOUT,
+    NEXT_PACKAGE_JSON,
+    NEXT_PAGE,
+    NEXT_TS_CONFIG,
+    REACT_APP,
+    REACT_INDEX_CSS,
+    REACT_INDEX_HTML,
+    REACT_MAIN,
+    REACT_PACKAGE_JSON,
+    REACT_VITE_CONFIG,
+    TAILWIND_CONFIG,
+    TS_APP,
+    TS_INDEX_HTML,
+    TS_MAIN,
+    TS_PACKAGE_JSON,
+    TS_VITE_CONFIG,
 )
 
-"""Cria a estrutura base do frontend"""
-def frontend_base(path: str):
-  base = Path(path)
 
-  '''
-    Create a base structure from a basic frontend project
-  '''
-  
-  """Cria as pastas"""
-  (base / "css").mkdir(parents=True, exist_ok=True)
-  (base / "js").mkdir(parents=True, exist_ok=True)
-  (base / "assets").mkdir(parents=True, exist_ok=True)
-  (base / "imgs").mkdir(parents=True, exist_ok=True)
-  
-  """Cria os arquivos"""
-  (base / "index.html").write_text(HTML_TEMPLATE)
-  (base / "css/style.css").write_text(CSS_TEMPLATE)
-  (base / "js/script.js").write_text(JS_TEMPLATE)
+def _check_conflicts(base: Path, relative_files: list[str]) -> None:
+    """Falha antes de criar pastas se algum arquivo do usuário seria substituído."""
+    conflicts = [str(base / name) for name in relative_files if (base / name).exists()]
+    if conflicts:
+        preview = "\n".join(conflicts[:10])
+        raise FileExistsError(
+            "A criação foi cancelada para não substituir arquivos existentes:\n" + preview
+        )
 
-def frontend_react(path: str):
 
-    """
-        Create a frontend project structure with react
-    """
+def _write_new(path: Path, content: str) -> None:
+    """Abre o arquivo em modo exclusivo, evitando sobrescrita em condições de corrida."""
+    with path.open("x", encoding="utf-8") as file:
+        file.write(content)
 
-    base = Path(path)
-    
-    folders = [
-        "public",
-        "src/assets",
-        "src/components",
-        "src/hooks",
-        "src/context",
-        "src/services"
-    ]
-    
+
+def _create_folders(base: Path, folders: list[str]) -> None:
     for folder in folders:
         (base / folder).mkdir(parents=True, exist_ok=True)
-        
-    # --- Arquivos na Raiz ---
-    (base / "package.json").write_text(REACT_PACKAGE_JSON, encoding="utf-8")
-    (base / "vite.config.js").write_text(REACT_VITE_CONFIG, encoding="utf-8")
-    (base / "index.html").write_text(REACT_INDEX_HTML, encoding="utf-8")
-    (base / ".gitignore").write_text("node_modules\ndist\n.env", encoding="utf-8")
 
-    # --- Arquivos no SRC ---
-    (base / "src/main.jsx").write_text(REACT_MAIN, encoding="utf-8")
-    (base / "src/App.jsx").write_text(REACT_APP, encoding="utf-8")
-    (base / "src/index.css").write_text(REACT_INDEX_CSS, encoding="utf-8")
 
-def frontend_typescript(path: str):
-
-    """
-        Create a frontend project structure with typescript
-    """
-    
+def frontend_base(path: str) -> None:
+    """Cria uma estrutura frontend com HTML, CSS e JavaScript."""
     base = Path(path)
-    
-    folders = [
-        "public",
-        "src/assets",
-        "src/components",
-        "src/hooks",
-        "src/pages",
-        "src/types",   
-        "src/utils"    
-    ]
-    
-    for folder in folders:
-        (base / folder).mkdir(parents=True, exist_ok=True)
-    
-    '''Arquivos da Raiz'''
-    (base / "package.json").write_text(TS_PACKAGE_JSON, encoding="utf-8")
-    (base / "vite.config.ts").write_text(TS_VITE_CONFIG, encoding="utf-8")
-    (base / "index.html").write_text(TS_INDEX_HTML, encoding="utf-8")
-    (base / "tsconfig.json").write_text(NEXT_TS_CONFIG, encoding="utf-8") 
-    
-    '''Arquivos do SRC'''
-    (base / "src/main.tsx").write_text(TS_MAIN, encoding="utf-8")
-    (base / "src/App.tsx").write_text(TS_APP, encoding="utf-8")
-    (base / "src/types/index.ts").write_text("// Defina seus types aqui",encoding="utf-8")
-    
-    
-def frontend_nextjs(path: str):
+    _check_conflicts(base, ["index.html", "css/style.css", "js/script.js"])
+    _create_folders(base, ["css", "js", "assets", "imgs"])
+    _write_new(base / "index.html", HTML_TEMPLATE)
+    _write_new(base / "css/style.css", CSS_TEMPLATE)
+    _write_new(base / "js/script.js", JS_TEMPLATE)
+
+
+def frontend_react(path: str) -> None:
+    """Cria uma estrutura React com Vite."""
     base = Path(path)
-
-    """
-        Create a frontend project structure with nextJS
-    """
-    
-    folders = [
-        "public/assets",
-        "src/app",           
-        "src/app/api",      
-        "src/components",
-        "src/lib",           
-        "src/styles"
+    files = [
+        "package.json",
+        "vite.config.js",
+        "index.html",
+        ".gitignore",
+        "src/main.jsx",
+        "src/App.jsx",
+        "src/index.css",
     ]
-    
-    for folder in folders:
-        (base / folder).mkdir(parents=True, exist_ok=True)
-        
-    '''Arquivos obrigatórios do Next.js 13+'''
-    (base / "src/app/layout.tsx").write_text(NEXT_LAYOUT) 
-    (base / "src/app/page.tsx").write_text(NEXT_PAGE)
-    (base / "src/app/globals.css").write_text(NEXT_GLOBALS_CSS)
-    (base / "package.json").write_text(NEXT_PACKAGE_JSON)
-    (base / "next.config.js").write_text(NEXT_CONFIG)
-    (base / "tailwind.config.js").write_text(TAILWIND_CONFIG, encoding="utf-8")
+    _check_conflicts(base, files)
+    _create_folders(
+        base,
+        ["public", "src/assets", "src/components", "src/hooks", "src/context", "src/services"],
+    )
+    _write_new(base / "package.json", REACT_PACKAGE_JSON)
+    _write_new(base / "vite.config.js", REACT_VITE_CONFIG)
+    _write_new(base / "index.html", REACT_INDEX_HTML)
+    _write_new(base / ".gitignore", "node_modules\ndist\n.env\n")
+    _write_new(base / "src/main.jsx", REACT_MAIN)
+    _write_new(base / "src/App.jsx", REACT_APP)
+    _write_new(base / "src/index.css", REACT_INDEX_CSS)
 
+
+def frontend_typescript(path: str) -> None:
+    """Cria uma estrutura React com TypeScript e Vite."""
+    base = Path(path)
+    files = [
+        "package.json",
+        "vite.config.ts",
+        "index.html",
+        "tsconfig.json",
+        "src/main.tsx",
+        "src/App.tsx",
+        "src/types/index.ts",
+    ]
+    _check_conflicts(base, files)
+    _create_folders(
+        base,
+        [
+            "public",
+            "src/assets",
+            "src/components",
+            "src/hooks",
+            "src/pages",
+            "src/types",
+            "src/utils",
+        ],
+    )
+    _write_new(base / "package.json", TS_PACKAGE_JSON)
+    _write_new(base / "vite.config.ts", TS_VITE_CONFIG)
+    _write_new(base / "index.html", TS_INDEX_HTML)
+    _write_new(base / "tsconfig.json", NEXT_TS_CONFIG)
+    _write_new(base / "src/main.tsx", TS_MAIN)
+    _write_new(base / "src/App.tsx", TS_APP)
+    _write_new(base / "src/types/index.ts", "// Defina seus types aqui")
+
+
+def frontend_nextjs(path: str) -> None:
+    """Cria uma estrutura Next.js com App Router."""
+    base = Path(path)
+    files = [
+        "src/app/layout.tsx",
+        "src/app/page.tsx",
+        "src/app/globals.css",
+        "package.json",
+        "next.config.js",
+        "tailwind.config.js",
+    ]
+    _check_conflicts(base, files)
+    _create_folders(
+        base,
+        [
+            "public/assets",
+            "src/app",
+            "src/app/api",
+            "src/components",
+            "src/lib",
+            "src/styles",
+        ],
+    )
+    _write_new(base / "src/app/layout.tsx", NEXT_LAYOUT)
+    _write_new(base / "src/app/page.tsx", NEXT_PAGE)
+    _write_new(base / "src/app/globals.css", NEXT_GLOBALS_CSS)
+    _write_new(base / "package.json", NEXT_PACKAGE_JSON)
+    _write_new(base / "next.config.js", NEXT_CONFIG)
+    _write_new(base / "tailwind.config.js", TAILWIND_CONFIG)
