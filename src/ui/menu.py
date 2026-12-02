@@ -1,12 +1,11 @@
 from src.auth.login import login
 from src.auth.password_manager import save_password
+from src.actions.registry import ActionRegistry
+from src.ui.action_view import execute_and_render
 from src.ui.terminal import clear_lines
-from src.utils.get_config import get_config
 from time import sleep
 from InquirerPy import prompt
-import os
 import getpass
-import subprocess
 
 def show_menu():
     """Exibe o menu principal e retorna a opção selecionada."""
@@ -95,23 +94,14 @@ def menu():
                 if handle_create_account():
                     break
             elif option[0] == "GitHub":
-                print("Abrindo GitHub...")
-                system = get_config("settings", "system")
-
-                match system:
-                    case "Linux":
-                        subprocess.run("xdg-open https://github.com/ArthurEnzol/SOIA")
-                    case "Windows":
-                        subprocess.run("start https://github.com/ArthurEnzol/SOIA")
-                    case "Darwin":
-                        subprocess.run("open -a 'Google Chrome' https://github.com/ArthurEnzol/SOIA")
-                        
-                sleep(2.5)
-                clear_lines(2)
+                execute_and_render(
+                    ActionRegistry(),
+                    "apps.open_url",
+                    {"url": "https://github.com/ArthurEnzol/Soia-Alpha"},
+                )
             elif option[0] == "Suporte":
                 print("Contato de suporte: soiaterminalassistent@gmail.com")
-                os.system("start mailto:soiaterminalassistent@gmail.com?subject=Suporte")
-                sleep(2)
+                sleep(1)
                 clear_lines(2)
                 
                 
