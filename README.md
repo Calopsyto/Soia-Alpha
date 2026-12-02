@@ -44,29 +44,52 @@ O acesso ao PC é **negado por padrão**. Antes do primeiro uso local, a Soia pe
 
 ## Instalação
 
-### Instalador automático
+### Instalador local sem root
 
-Baixe e inspecione o instalador antes de executá-lo:
+No Ubuntu/Debian, instale os requisitos caso necessário:
 
 ```bash
-curl -O https://raw.githubusercontent.com/ArthurEnzol/Soia-Alpha/main/instalador-soia.sh
-less instalador-soia.sh
-chmod +x instalador-soia.sh
-./instalador-soia.sh
+sudo apt update
+sudo apt install -y python3 python3-venv python3-pip git
 ```
 
-O instalador cria ou atualiza `~/Soia-Alpha`, prepara `.venv` e instala o comando `soia` em `~/.local/bin`.
+A instalação da Soia em si não usa `sudo`. Entre no diretório do projeto e execute:
 
-Se necessário, adicione ao seu shell:
+```bash
+cd Soia-Alpha
+./install.sh
+```
+
+O instalador POSIX prepara `.venv`, instala as dependências, copia o launcher para `~/.local/bin/soia` e registra a localização do projeto em `~/.local/share/soia/project-path`.
+
+Se `~/.local/bin` ainda não estiver no PATH, ative-o no terminal atual:
 
 ```bash
 export PATH="$HOME/.local/bin:$PATH"
 ```
 
-### Instalação manual
+Para Bash, torne a configuração permanente:
 
 ```bash
-git clone https://github.com/ArthurEnzol/Soia-Alpha.git
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc
+source ~/.bashrc
+```
+
+Para Zsh, use `~/.zshrc` em vez de `~/.bashrc`. O instalador também apresenta essas instruções quando necessário e não modifica arquivos de shell automaticamente.
+
+Teste e configure:
+
+```bash
+soia --version
+soia --help
+soia permissions --setup
+```
+
+O launcher encaminha todos os argumentos à aplicação sem reconstruí-los. Somente `--version` ou `-V`, quando usado isoladamente, é respondido diretamente pelo launcher. Se o diretório do projeto for movido, execute `./install.sh` novamente a partir do novo local.
+
+### Execução manual sem instalar o launcher
+
+```bash
 cd Soia-Alpha
 python3 -m venv .venv
 source .venv/bin/activate
