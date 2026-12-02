@@ -1,20 +1,20 @@
 import sys
 import typer
 import subprocess
+import shutil
 import os
 
 
 from pathlib import Path
 from typing import Optional
 from dotenv import load_dotenv
-from colorist import ColorHex
 
 
 from src.utils.get_config import get_config
 from src.utils.config_handler import ensure_config
 from src.core.constants import SOIA_LOGO
 from src.core.loader import load_project
-from src.utils.directory import install_ollama_model, load_directory, search_path_file 
+from src.utils.directory import load_directory
 from src.ui.display import center_txt
 from src.ui.menu import menu
 from src.ui.menu_area import menu_area
@@ -25,7 +25,32 @@ from src.core.soia_IA import soia_prompt
 
 
 app = typer.Typer()
-load_dotenv()    
+load_dotenv()
+
+
+def run_process(arguments: list[str], cwd: Optional[Path] = None) -> subprocess.CompletedProcess:
+    """Executa um processo sem shell e interrompe o comando CLI em caso de falha."""
+    try:
+        result = subprocess.run(
+            arguments,
+            cwd=str(cwd or Path.cwd()),
+            shell=False,
+            check=False,
+        )
+    except OSError as error:
+        print(f"Erro ao executar {arguments[0]}: {error}")
+        raise typer.Exit(code=1) from error
+    if result.returncode != 0:
+        raise typer.Exit(code=result.returncode)
+    return result
+
+
+def validate_name(value: str, label: str) -> str:
+    if not value or value.startswith("-") or any(ord(char) < 32 for char in value):
+        print(f"{label} inválido(a).")
+        raise typer.Exit(code=2)
+    return value
+
 
 @app.command()
 def config(reset: bool = typer.Option(False, "--reset", "-r", help="Reset your configs")):
@@ -44,25 +69,32 @@ def env(
     create: Optional[bool] = typer.Option(False, "--create", "-c", help="Create a virtual eviroment"),
     install: Optional[bool] = typer.Option(False, "--install", "-i", help="Install all project dependeces")
 ):
-    current_os = get_config("settings", "system")
+    if not create and not install:
+        print("Use --create para criar um ambiente ou --install para instalar requirements.txt.")
+        return
+
+    name_env = get_config("commands", "env_name")
+    if Path(name_env).name != name_env or name_env in {"", ".", ".."}:
+        print("Nome de ambiente inválido em commands.env_name.")
+        raise typer.Exit(code=2)
+    env_path = Path.cwd() / (name_env if name_env.startswith(".") else f".{name_env}")
+
     if create:
-        name_env = get_config("commands", "env_name")
-        os.system(f"python -m venv .{name_env}")
+        run_process([sys.executable, "-m", "venv", str(env_path)])
+        if os.name == "nt":
+            print(f"Ative com: {env_path / 'Scripts' / 'activate.bat'}")
+        else:
+            print(f"Ative com: source {env_path / 'bin' / 'activate'}")
 
-        if current_os == "Windows":
-            os.system(f"{search_path_file(name_env)}/Scripts/activate.bat" )
-        elif current_os == "Linux" or "Darwin":
-            os.system(f"source {search_path_file(name_env)}/Scripts/activate")
-    
     if install:
-        local_directory = os.getcwd()
-
-        for source, directory, files in os.walk(local_directory):
-            if "requirements.txt" in files:
-                os.system("python3 -m pip install -r requirements.txt")
-                with open("requirements.txt", "r") as requirements:
-                    dependeces = list(line.strip() for line in requirements)
-                print(ColorHex("#00ff15"), (f"Dependênias instaladas com sucesso: {" ".join([dep for dep in dependeces])}"))
+        requirements = Path.cwd() / "requirements.txt"
+        if not requirements.is_file():
+            print("requirements.txt não encontrado no diretório atual.")
+            raise typer.Exit(code=1)
+        python = env_path / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+        executable = str(python if python.exists() else Path(sys.executable))
+        run_process([executable, "-m", "pip", "install", "-r", str(requirements)])
+        print("Dependências instaladas com sucesso.")
 
 
 @app.command()
@@ -80,41 +112,47 @@ def git(
     '''
         Git commands (init, add, commit, push, branch)
     '''
-    abs_path = os.getcwd()
+    abs_path = Path.cwd().resolve()
 
     if remote:
         if version:
-            return subprocess.run("git remote -v")
+            run_process(["git", "remote", "-v"], abs_path)
         if add:
-            return subprocess.run(f"git remote add {add}")
+            validate_name(add, "URL do remoto")
+            run_process(["git", "remote", "add", "origin", add], abs_path)
+        return
 
     if init:
         print(f"Diretório acessado: {abs_path}")
-        try:
-            os.chdir(abs_path)
-            subprocess.run(f"cd '{abs_path}'")
-            subprocess.run(f'git init')
-        except Exception as e:
-            print(ColorHex("#DB4437"), f"Ocorreu um erro: {e}")
+        run_process(["git", "init"], abs_path)
     if add:
-        current_os = get_config("settings", "system")
-        if current_os == "Windows":
-            initial_directory = "C://"
-        else: 
-            initial_directory = "/"
-        path_file = search_path_file(add, initial_directory)   
-        subprocess.run(f"git add {path_file}")
+        path_file = Path(add).expanduser()
+        if not path_file.is_absolute():
+            path_file = abs_path / path_file
+        resolved = path_file.resolve(strict=False)
+        try:
+            pathspec = str(resolved.relative_to(abs_path))
+        except ValueError:
+            print("O caminho para 'git add' deve estar dentro do diretório atual.")
+            raise typer.Exit(code=2)
+        run_process(["git", "add", "--", pathspec], abs_path)
     if commit:
-        subprocess.run(f'git commit -m "{commit}"')
-    if push:
-        remote_branch = branch if branch != None else get_config("git", "default_branch")
-        subprocess.run(f'git push origin "{remote_branch}"')
+        validate_name(commit, "Mensagem de commit")
+        run_process(["git", "commit", "-m", commit], abs_path)
     if branch:
-        subprocess.run(f'git branch {branch if branch else "main"}')
+        validate_name(branch, "Nome do branch")
+        run_process(["git", "branch", "--", branch], abs_path)
+    if push:
+        remote_branch = branch or get_config("git", "default_branch")
+        validate_name(remote_branch, "Nome do branch")
+        if typer.confirm(f"Enviar o branch '{remote_branch}' para origin?", default=False):
+            run_process(["git", "push", "origin", remote_branch], abs_path)
     if status:
-        subprocess.run(f'git status')
+        run_process(["git", "status"], abs_path)
     if clone:
-        subprocess.run(f"git clone {clone}")
+        validate_name(clone, "URL do repositório")
+        if typer.confirm(f"Clonar '{clone}' no diretório atual?", default=False):
+            run_process(["git", "clone", "--", clone], abs_path)
     
 
 @app.command()
@@ -167,7 +205,7 @@ def create(
     
     create_cli(type, tech, path)
 
-@app.command
+@app.command()
 def install(
     ollama: Optional[bool] = typer.Option(False, "--ollama", "-o", help="Install the Ollama Local AI"),
     webui: Optional[bool] = typer.Option(False, "--webuai", "-w", help="Install the WebUAI")
@@ -177,21 +215,30 @@ def install(
         Install the AI dependeces
     """
 
-    system = get_config("settings", "system")
-    if install:
-        if ollama:
-            match system:
-                case "Linux":
-                    subprocess.run("curl -fsSL https://ollama.com/install.sh | sh")
-                case "Darwin":
-                    subprocess.run("curl -fsSL https://ollama.com/install.sh | sh")
-                case "Windows":
-                    subprocess.run("irm https://ollama.com/install.ps1 | iex")
-            install_ollama_model("llama3.1:8b")
-        if webui:
-            match system:
-                case "Linux":
-                    subprocess.run("docker run -d --network=host -v open-webui:/app/backend/data -e OLLAMA_BASE_URL=http://127.0.0.1:11434 --name open-webui --restart always ghcr.io/open-webui/open-webui:main")
+    if not ollama and not webui:
+        print("Escolha --ollama para baixar o modelo local ou --webui para iniciar o Open WebUI.")
+        return
+
+    if ollama:
+        if not shutil.which("ollama"):
+            print("Ollama não encontrado. Instale manualmente seguindo https://ollama.com/download")
+            print("Nenhum script remoto foi executado.")
+            raise typer.Exit(code=1)
+        if typer.confirm("Baixar o modelo llama3.1:8b pelo Ollama?", default=False):
+            run_process(["ollama", "pull", "llama3.1:8b"])
+    if webui:
+        if not shutil.which("docker"):
+            print("Docker não encontrado. Instale e configure o Docker antes de continuar.")
+            raise typer.Exit(code=1)
+        command = [
+            "docker", "run", "-d", "--network=host",
+            "-v", "open-webui:/app/backend/data",
+            "-e", "OLLAMA_BASE_URL=http://127.0.0.1:11434",
+            "--name", "open-webui", "--restart", "always",
+            "ghcr.io/open-webui/open-webui:main",
+        ]
+        if typer.confirm("Baixar e iniciar o contêiner Open WebUI com acesso à rede do host?", default=False):
+            run_process(command)
 
             
 
