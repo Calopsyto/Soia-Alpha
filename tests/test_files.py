@@ -67,6 +67,49 @@ def test_busca_limita_resultados_e_nao_segue_symlinks(workspace, tmp_path):
     assert paths == {"relatorio-final.txt", "relatorio-rascunho.txt"}
 
 
+def test_busca_de_conteudo_retorna_apenas_linhas_correspondentes(workspace, tmp_path):
+    root, service = workspace
+    (root / "texto.txt").write_text(
+        "não mostrar esta linha\nPrimeiro TERMO aqui\noutro termo no fim\n",
+        encoding="utf-8",
+    )
+    (root / ".env").write_text("TERMO=segredo", encoding="utf-8")
+    (root / "binario.bin").write_bytes(b"TERMO\x00segredo")
+    (root / "grande.txt").write_text("TERMO\n" + "x" * 1000, encoding="utf-8")
+    outside = tmp_path / "externo"
+    outside.mkdir()
+    (outside / "fora.txt").write_text("TERMO fora", encoding="utf-8")
+    (root / "atalho").symlink_to(outside, target_is_directory=True)
+
+    result = service.search_content(
+        "termo", str(root), max_file_size=100, max_results=10
+    )
+
+    assert result.data["matches"] == [
+        {
+            "path": str(root / "texto.txt"),
+            "line_number": 2,
+            "line": "Primeiro TERMO aqui",
+        },
+        {
+            "path": str(root / "texto.txt"),
+            "line_number": 3,
+            "line": "outro termo no fim",
+        },
+    ]
+    assert "não mostrar" not in repr(result.data)
+
+
+def test_busca_de_conteudo_limita_quantidade_de_resultados(workspace):
+    root, service = workspace
+    (root / "texto.txt").write_text("termo 1\ntermo 2\n", encoding="utf-8")
+
+    result = service.search_content("termo", str(root), max_results=1)
+
+    assert len(result.data["matches"]) == 1
+    assert result.data["truncated"] is True
+
+
 def test_escrita_tem_dry_run_previne_sobrescrita_e_pode_desfazer_criacao(workspace):
     root, service = workspace
     target = root / "novo.txt"

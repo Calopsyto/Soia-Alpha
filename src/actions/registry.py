@@ -120,6 +120,24 @@ class ActionRegistry:
         )
         self._add(
             ActionDefinition(
+                "files.search_content",
+                "Pesquisar texto em arquivos legíveis e retornar apenas as linhas correspondentes.",
+                (Permission.FILES_READ,),
+                self._object(
+                    {
+                        "query": {"type": "string", "minLength": 1, "maxLength": 200},
+                        "path": string,
+                        "max_results": {"type": "integer", "minimum": 1, "maximum": 200},
+                        "max_file_size": {"type": "integer", "minimum": 1, "maximum": 1_000_000},
+                        "max_scan": {"type": "integer", "minimum": 1, "maximum": 50_000},
+                    },
+                    ["query"],
+                ),
+                lambda a, i, d: self.files.search_content(**a),
+            )
+        )
+        self._add(
+            ActionDefinition(
                 "files.read",
                 "Ler um arquivo de texto autorizado com limite de tamanho.",
                 (Permission.FILES_READ,),

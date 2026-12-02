@@ -83,6 +83,14 @@ def render_result(
             console.print(match["path"], markup=False)
         if data.get("truncated"):
             console.print("[yellow]Busca limitada; refine o termo ou aumente os limites.[/]")
+    elif action == "files.search_content" and data.get("matches") is not None:
+        for match in data["matches"]:
+            console.print(
+                f"{match['path']}:{match['line_number']}: {match['line']}",
+                markup=False,
+            )
+        if data.get("truncated"):
+            console.print("[yellow]Busca limitada; refine o termo ou aumente os limites.[/]")
     elif action == "files.read" and "content" in data:
         console.print(Panel(data["content"], title=data.get("path", "Arquivo"), border_style="dim"))
         if data.get("truncated"):

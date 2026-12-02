@@ -98,6 +98,7 @@ def files_menu() -> None:
                     "choices": [
                         "Listar",
                         "Pesquisar",
+                        "Pesquisar conteúdo",
                         "Ler arquivo",
                         "Criar arquivo",
                         "Criar pasta",
@@ -118,6 +119,10 @@ def files_menu() -> None:
             query = input("Nome ou padrão: ").strip()
             path = input("Pasta [.]: ").strip() or "."
             execute_and_render(registry, "files.search", {"query": query, "path": path})
+        elif option == "Pesquisar conteúdo":
+            query = input("Texto: ").strip()
+            path = input("Pasta [.]: ").strip() or "."
+            execute_and_render(registry, "files.search_content", {"query": query, "path": path})
         elif option == "Ler arquivo":
             execute_and_render(registry, "files.read", {"path": input("Arquivo: ").strip()})
         elif option == "Criar arquivo":

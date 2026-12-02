@@ -371,6 +371,28 @@ def files_search(
         raise typer.Exit(code=1)
 
 
+@files_app.command("search-content")
+def files_search_content(
+    query: str = typer.Argument(...),
+    path: str = typer.Option(".", "--path"),
+    max_results: int = typer.Option(50, "--max-results", min=1, max=200),
+    max_file_size: int = typer.Option(262_144, "--max-file-size", min=1, max=1_000_000),
+    max_scan: int = typer.Option(5_000, "--max-scan", min=1, max=50_000),
+    json_output: bool = typer.Option(False, "--json"),
+):
+    """Pesquisar texto e mostrar apenas as linhas correspondentes."""
+    result = execute_and_render(
+        ActionRegistry(), "files.search_content",
+        {
+            "query": query, "path": path, "max_results": max_results,
+            "max_file_size": max_file_size, "max_scan": max_scan,
+        },
+        json_output=json_output,
+    )
+    if not result.success:
+        raise typer.Exit(code=1)
+
+
 @files_app.command("read")
 def files_read(
     path: str = typer.Argument(...),

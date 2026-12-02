@@ -144,6 +144,89 @@ class FileService:
             {"root": str(root), "matches": matches, "scanned": scanned, "truncated": truncated},
         )
 
+    def search_content(
+        self,
+        query: str,
+        path: str = ".",
+        max_results: int = 50,
+        max_file_size: int = 262_144,
+        max_scan: int = 5_000,
+    ) -> ActionResult:
+        if not query.strip() or len(query) > 200:
+            raise ValueError("A busca deve conter entre 1 e 200 caracteres.")
+        root = self.policy.resolve_path(path, Permission.FILES_READ, must_exist=True)
+        if not root.is_dir():
+            raise NotADirectoryError(f"Não é uma pasta: {root}")
+        max_results = max(1, min(int(max_results), 200))
+        max_file_size = max(1, min(int(max_file_size), self.MAX_CONTENT_BYTES))
+        max_scan = max(1, min(int(max_scan), 50_000))
+        needle = query.casefold()
+        matches: list[dict[str, Any]] = []
+        scanned = 0
+        truncated = False
+
+        def on_walk_error(_: OSError) -> None:
+            return
+
+        for current, directories, filenames in os.walk(
+            root, followlinks=False, onerror=on_walk_error
+        ):
+            current_path = Path(current)
+            directories[:] = [
+                name
+                for name in directories
+                if name not in self.DEFAULT_IGNORED
+                and not (current_path / name).is_symlink()
+                and not self.policy.is_protected(current_path / name)
+            ]
+            for filename in filenames:
+                scanned += 1
+                if scanned > max_scan:
+                    truncated = True
+                    break
+                item = current_path / filename
+                try:
+                    if (
+                        item.is_symlink()
+                        or self.policy.is_protected(item)
+                        or not item.is_file()
+                        or item.stat().st_size > max_file_size
+                    ):
+                        continue
+                    raw = item.read_bytes()
+                    if b"\x00" in raw:
+                        continue
+                    text = raw.decode("utf-8", errors="replace")
+                except OSError:
+                    continue
+                for line_number, line in enumerate(text.splitlines(), start=1):
+                    if needle in line.casefold():
+                        matches.append(
+                            {
+                                "path": str(item),
+                                "line_number": line_number,
+                                "line": line.strip()[:500],
+                            }
+                        )
+                        if len(matches) >= max_results:
+                            truncated = True
+                            break
+                if len(matches) >= max_results:
+                    break
+            if truncated:
+                break
+
+        return ActionResult(
+            True,
+            f"{len(matches)} correspondência(s) em {root}",
+            {
+                "root": str(root),
+                "matches": matches,
+                "scanned": scanned,
+                "truncated": truncated,
+            },
+        )
+
     def read_file(self, path: str, max_bytes: int = 65_536) -> ActionResult:
         target = self.policy.resolve_path(path, Permission.FILES_READ, must_exist=True)
         if not target.is_file():

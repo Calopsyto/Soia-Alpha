@@ -64,6 +64,21 @@ def test_files_write_respeita_dry_run_e_confirmacao(cli_environment):
     assert target.read_text(encoding="utf-8") == "texto"
 
 
+def test_files_search_content_em_json(cli_environment):
+    root = cli_environment
+    (root / "nota.txt").write_text("linha inicial\ntermo localizado\n", encoding="utf-8")
+
+    result = runner.invoke(
+        app,
+        ["files", "search-content", "termo", "--path", str(root), "--json"],
+    )
+
+    assert result.exit_code == 0, result.stdout
+    payload = json.loads(result.stdout)
+    assert payload["data"]["matches"][0]["line_number"] == 2
+    assert payload["data"]["matches"][0]["line"] == "termo localizado"
+
+
 def test_arquivo_protegido_nao_pode_ser_lido_pela_cli(cli_environment):
     root = cli_environment
     secret = root / ".env"
