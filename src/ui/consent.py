@@ -41,6 +41,13 @@ def show_permissions(policy: PolicyEngine) -> None:
         console.print("Pastas autorizadas: nenhuma")
 
 
+def ensure_local_consent(policy: PolicyEngine) -> bool:
+    """Configura o consentimento antes de uma ação, nunca ao exibir ajuda."""
+    if policy.onboarding_completed:
+        return True
+    return run_onboarding(policy)
+
+
 def run_onboarding(policy: PolicyEngine, *, force: bool = False) -> bool:
     state = policy.store.load()
     if state["onboarding_completed"] and not force:

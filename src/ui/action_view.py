@@ -117,6 +117,9 @@ def execute_and_render(
     dry_run: bool = False,
     json_output: bool = False,
 ) -> ActionResult:
+    from src.ui.consent import ensure_local_consent
+
+    ensure_local_consent(registry.policy)
     result = registry.execute(
         action,
         arguments,

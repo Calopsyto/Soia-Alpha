@@ -28,6 +28,18 @@ def test_ajuda_apresenta_novos_recursos():
         assert command in result.stdout
 
 
+def test_ajuda_de_subcomando_nao_solicita_acesso_ao_pc(monkeypatch):
+    monkeypatch.setattr(
+        "src.ui.consent.run_onboarding",
+        lambda *args, **kwargs: pytest.fail("Ajuda não deve iniciar o onboarding"),
+    )
+
+    result = runner.invoke(app, ["files", "--help"])
+
+    assert result.exit_code == 0
+    assert "search-content" in result.stdout
+
+
 def test_files_list_em_json(cli_environment):
     root = cli_environment
     (root / "nota.txt").write_text("nota", encoding="utf-8")

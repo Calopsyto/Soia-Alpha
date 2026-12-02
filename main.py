@@ -30,7 +30,11 @@ app.add_typer(files_app, name="files")
 
 def run_process(arguments: list[str], cwd: Optional[Path] = None) -> ActionResult:
     """Mantém comandos antigos sob a mesma política do terminal controlado."""
-    result = ActionRegistry().execute(
+    from src.ui.consent import ensure_local_consent
+
+    policy = PolicyEngine()
+    ensure_local_consent(policy)
+    result = ActionRegistry(policy).execute(
         "terminal.run",
         {"argv": arguments, "cwd": str(cwd or Path.cwd())},
         initiator="user",
@@ -50,7 +54,10 @@ def validate_name(value: str, label: str) -> str:
 
 
 def require_live_system_access() -> None:
+    from src.ui.consent import ensure_local_consent
+
     policy = PolicyEngine()
+    ensure_local_consent(policy)
     try:
         policy.require(Permission.SYSTEM_READ)
     except AccessDenied as error:
@@ -206,8 +213,10 @@ def chat(
     """Conversar com a IA local usando ferramentas autorizadas."""
     from src.core.soia_IA import OllamaProvider, SoiaAssistant
     from src.ui.chat import run_chat
+    from src.ui.consent import ensure_local_consent
 
     policy = PolicyEngine()
+    ensure_local_consent(policy)
     assistant = SoiaAssistant(ActionRegistry(policy), OllamaProvider(model))
     run_chat(assistant, message, dry_run)
 
@@ -225,9 +234,11 @@ def create(
     path: str = typer.Option(".", "--path"),
 ):
     """Criar uma estrutura de projeto em uma pasta autorizada."""
+    from src.ui.consent import ensure_local_consent
     from src.utils.cli_commands import create_cli
 
     policy = PolicyEngine()
+    ensure_local_consent(policy)
     try:
         destination = policy.resolve_path(path, Permission.FILES_WRITE)
     except (AccessDenied, OSError) as error:
@@ -257,6 +268,9 @@ def install(
         print("Escolha --ollama para baixar o modelo local ou --webui para iniciar o Open WebUI.")
         return
 
+    from src.ui.consent import ensure_local_consent
+
+    ensure_local_consent(PolicyEngine())
     if ollama:
         if not shutil.which("ollama"):
             print("Ollama não encontrado. Instale manualmente seguindo https://ollama.com/download")
@@ -501,16 +515,7 @@ def launch_application(application: str = typer.Argument(...), dry_run: bool = t
 @app.callback(invoke_without_command=True)
 def main(ctx: typer.Context):
     ensure_config()
-    access_commands = {
-        "chat", "prompt", "infosystem", "system-info", "system", "create",
-        "env", "git", "install", "files", "run", "open", "launch",
-    }
     if ctx.invoked_subcommand is not None:
-        policy = PolicyEngine()
-        if ctx.invoked_subcommand in access_commands and not policy.onboarding_completed:
-            from src.ui.consent import run_onboarding
-
-            run_onboarding(policy)
         return
 
     from rich.console import Console
