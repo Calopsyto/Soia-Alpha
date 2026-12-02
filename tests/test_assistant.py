@@ -157,3 +157,26 @@ def test_historico_fica_em_memoria_e_tem_limite(registry):
 def test_modelo_pode_ser_configurado_por_ambiente(monkeypatch):
     monkeypatch.setenv("SOIA_MODEL", "modelo-local:teste")
     assert OllamaProvider().model == "modelo-local:teste"
+
+
+def test_host_remoto_do_ollama_e_recusado():
+    with pytest.raises(ValueError, match="remotos"):
+        OllamaProvider(host="https://example.com:11434")
+
+
+def test_provider_usa_cliente_no_host_local_explicito(monkeypatch):
+    clients = []
+
+    class FakeClient:
+        def __init__(self, host):
+            self.host = host
+            clients.append(self)
+
+        def chat(self, **kwargs):
+            return {"message": {"content": response("ok")}}
+
+    monkeypatch.setattr("src.core.soia_IA.ollama.Client", FakeClient)
+    provider = OllamaProvider(host="http://localhost:11434")
+
+    assert provider.chat([]) == response("ok")
+    assert clients[0].host == "http://localhost:11434"

@@ -6,6 +6,7 @@ import json
 import os
 from dataclasses import dataclass
 from typing import Any, Callable
+from urllib.parse import urlsplit
 
 import ollama
 
@@ -20,11 +21,24 @@ class AssistantReply:
 
 
 class OllamaProvider:
-    def __init__(self, model: str | None = None) -> None:
+    def __init__(self, model: str | None = None, host: str | None = None) -> None:
         self.model = model or os.environ.get("SOIA_MODEL", "llama3.1:8b")
+        self.host = host or os.environ.get("SOIA_OLLAMA_HOST", "http://127.0.0.1:11434")
+        parsed = urlsplit(self.host)
+        if (
+            parsed.scheme not in {"http", "https"}
+            or parsed.hostname not in {"127.0.0.1", "localhost", "::1"}
+            or parsed.username
+            or parsed.password
+        ):
+            raise ValueError(
+                "SOIA_OLLAMA_HOST deve usar http://127.0.0.1:11434, localhost ou [::1]. "
+                "Servidores remotos são bloqueados para proteger o conteúdo das conversas."
+            )
+        self.client = ollama.Client(host=self.host)
 
     def chat(self, messages: list[dict[str, str]]) -> str:
-        response = ollama.chat(
+        response = self.client.chat(
             model=self.model,
             messages=messages,
             format="json",
@@ -168,7 +182,12 @@ def _terminal_confirmation(preview: str) -> bool:
 
 def soia_prompt(prompt: str) -> AssistantReply:
     """Compatibilidade com a entrada antiga, agora sem execução dinâmica."""
-    assistant = SoiaAssistant()
+    try:
+        assistant = SoiaAssistant()
+    except ValueError as error:
+        reply = AssistantReply(str(error))
+        print(f"Soia: {reply.text}")
+        return reply
     reply = assistant.ask(prompt, confirmer=_terminal_confirmation)
     print(f"Soia: {reply.text}")
     if reply.action_result:

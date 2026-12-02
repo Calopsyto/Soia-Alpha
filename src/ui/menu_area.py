@@ -223,7 +223,12 @@ def menu_area() -> bool:
     )[0]
 
     if option == "Assistente IA":
-        run_chat(SoiaAssistant())
+        try:
+            assistant = SoiaAssistant()
+        except ValueError as error:
+            console.print(str(error), style="red")
+            return True
+        run_chat(assistant)
     elif option == "Arquivos e pastas":
         files_menu()
     elif option == "Terminal controlado":

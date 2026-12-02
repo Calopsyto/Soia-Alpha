@@ -217,7 +217,12 @@ def chat(
 
     policy = PolicyEngine()
     ensure_local_consent(policy)
-    assistant = SoiaAssistant(ActionRegistry(policy), OllamaProvider(model))
+    try:
+        provider = OllamaProvider(model)
+    except ValueError as error:
+        print(error)
+        raise typer.Exit(code=1) from error
+    assistant = SoiaAssistant(ActionRegistry(policy), provider)
     run_chat(assistant, message, dry_run)
 
 
