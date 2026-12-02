@@ -7,7 +7,6 @@
             "__pycache__",
             "node_modules",
             ".venv",
-            ".venv",
             "$RECYCLE.BIN",
             "System Volume Information",
             ".DS_Store",
@@ -16,7 +15,7 @@
     },
     "commands": {
         "env_name": "venv",
-        "initial_directory": "/"
+        "initial_directory": "."
     },
     "git": {
         "default_branch": "main",
