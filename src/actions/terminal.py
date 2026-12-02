@@ -55,35 +55,19 @@ class TerminalService:
         "zsh",
         "fish",
     }
-    ASSISTANT_ALLOWED = {
-        "pwd",
-        "ls",
-        "cat",
-        "head",
-        "tail",
-        "grep",
-        "find",
-        "git",
-        "df",
-        "du",
-        "ps",
-        "uname",
-        "date",
-        "echo",
-        "which",
-        "wc",
-        "sort",
-        "uniq",
+    # Leitura de arquivos e processos usa ferramentas próprias, com escopo e filtros.
+    ASSISTANT_ALLOWED = {"pwd", "git", "df", "uname", "which"}
+    ASSISTANT_GIT_COMMANDS = {"status", "diff", "log", "show", "branch", "rev-parse"}
+    ASSISTANT_GIT_BRANCH_ARGS = {
+        "-a", "-r", "-v", "-vv", "-l", "--list", "--show-current", "--merged", "--no-merged",
     }
-    ASSISTANT_GIT_COMMANDS = {
-        "status",
-        "diff",
-        "log",
-        "show",
-        "branch",
-        "rev-parse",
-        "remote",
-    }
+    ASSISTANT_GIT_BLOCKED_PREFIXES = (
+        "--output",
+        "--ext-diff",
+        "--textconv",
+        "--no-index",
+        "--exec",
+    )
 
     def __init__(self, policy: PolicyEngine | None = None) -> None:
         self.policy = policy or PolicyEngine()
@@ -119,14 +103,27 @@ class TerminalService:
                     f"A IA pode propor apenas comandos da lista restrita; '{executable}' não é permitido."
                 )
             if executable == "git":
-                subcommand = next(
-                    (argument for argument in arguments[1:] if not argument.startswith("-")),
-                    "",
-                )
+                if len(arguments) < 2 or arguments[1].startswith("-"):
+                    raise AccessDenied("Opções globais do Git não são permitidas para a IA.")
+                subcommand = arguments[1]
                 if subcommand not in self.ASSISTANT_GIT_COMMANDS:
                     raise AccessDenied(
                         "A IA só pode solicitar subcomandos Git de leitura, sem push ou alterações."
                     )
+                git_arguments = arguments[2:]
+                if any(
+                    argument.startswith(self.ASSISTANT_GIT_BLOCKED_PREFIXES)
+                    for argument in git_arguments
+                ):
+                    raise AccessDenied("Esse argumento Git pode gravar arquivos ou executar programas externos.")
+                if subcommand == "branch" and any(
+                    argument not in self.ASSISTANT_GIT_BRANCH_ARGS
+                    and not argument.startswith("--merged=")
+                    and not argument.startswith("--no-merged=")
+                    and not argument.startswith("--sort=")
+                    for argument in git_arguments
+                ):
+                    raise AccessDenied("A IA só pode listar branches, sem criar, renomear ou apagar.")
         elif initiator != "user":
             raise ValueError("Origem da solicitação de comando inválida.")
 
@@ -173,6 +170,7 @@ class TerminalService:
                 arguments,
                 cwd=directory,
                 shell=False,
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 errors="replace",

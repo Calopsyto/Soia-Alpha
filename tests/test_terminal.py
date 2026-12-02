@@ -74,6 +74,39 @@ def test_ia_nao_pode_solicitar_git_push(terminal):
         )
 
 
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ["ls", "/etc"],
+        ["cat", "/etc/passwd"],
+        ["ps", "aux"],
+        ["git", "branch", "-D", "main"],
+        ["git", "remote", "remove", "origin"],
+        ["git", "-C", "/tmp", "status"],
+        ["git", "log", "--output=/tmp/log.txt"],
+        ["git", "diff", "--ext-diff"],
+    ],
+)
+def test_ia_nao_contorna_escopo_com_argumentos(terminal, arguments):
+    root, service = terminal
+
+    with pytest.raises(AccessDenied):
+        service.run(arguments, cwd=str(root), initiator="assistant", dry_run=True)
+
+
+def test_ia_pode_listar_branch_atual(terminal):
+    root, service = terminal
+
+    result = service.run(
+        ["git", "branch", "--show-current"],
+        cwd=str(root),
+        initiator="assistant",
+        dry_run=True,
+    )
+
+    assert result.success is True
+
+
 def test_comandos_privilegiados_e_destrutivos_sao_bloqueados(terminal):
     root, service = terminal
 
