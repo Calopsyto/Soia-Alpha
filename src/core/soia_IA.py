@@ -1,174 +1,181 @@
-import ollama
-import os
-from pathlib import Path
-from dotenv import load_dotenv
+"""Assistente local que propõe ações estruturadas, sem executar código gerado."""
+
+from __future__ import annotations
+
 import json
-import subprocess
-
-# Configurações de caminhos
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-MEMORY_FILE = PROJECT_ROOT / "soia_memory.json"
-COMMANDS_DIR = PROJECT_ROOT / "commands" / "scripts"
-DOWNLOADS_DIR = PROJECT_ROOT / "commands" / "downloads"
-
-# Garante que as pastas existam na raiz do projeto
-COMMANDS_DIR.mkdir(parents=True, exist_ok=True)
-DOWNLOADS_DIR.mkdir(parents=True, exist_ok=True)
-
-load_dotenv()
-
-# Suas importações existentes
-# from src.utils.project_builder import frontend_base, frontend_nextjs, frontend_react, frontend_typescript
-
-def load_existents_scripts():
-    if not COMMANDS_DIR.exists():
-        return ""
-    scripts = sorted(path.name for path in COMMANDS_DIR.iterdir() if path.is_file())
-    if not scripts:
-        return ""
-    skills_list = "\nVocê já possui estes scripts prontos na pasta commands/scripts/:\n"
-    for s in scripts:
-        skills_list += f"- {s}\n"
-    return skills_list
-
-# Prompt do Sistema (Skills)
-skills = f"""
-Seu nome é Soia
-1. Perfil Operacional
-
-    Tom: Técnico, direto e profissional. Sem introduções ou conclusões sociais.
-
-    Ação: Se a tarefa exige ação no sistema, a resposta deve ser um script Python.
-
-2. Regras de Codificação (Obrigatório)
-
-    Tags: Todo código deve estar entre <CODE> e </CODE>.
-
-    Bibliotecas: Prefira a biblioteca padrão (os, sys, shutil, subprocess).
-
-    Robustez: Sempre envolva a lógica principal em um bloco try-except para reportar erros de permissão ou caminho.
-
-3. Gestão de Arquivos e Caminhos
-
-    Scripts de Comando: Salve em {COMMANDS_DIR}/.
-
-    Arquivos/Downloads: Salve em {DOWNLOADS_DIR}/.
-
-    Caminhos Dinâmicos: Nunca use caminhos fixos (hardcoded). Use sempre:
-
-        HOME = os.path.expanduser("~")
-
-        Exemplo para Vídeos: os.path.join(HOME, "Videos")
-
-4. Fluxo de Criação de Projetos
-
-    Validação de Local: Se o usuário pedir para criar uma estrutura/pasta sem especificar o local, pare e pergunte o diretório primeiro.
-
-    Caminhos Absolutos: Use caminhos absolutos para qualquer operação fora das pastas temporárias da Soia.
-
-5. Integração de Contexto
-
-    Consulte scripts existentes em: {load_existents_scripts()} antes de criar novos para evitar duplicidade.
-
-6. Template Padrão de Resposta
-<CODE>
 import os
-def executar():
-try:
-# Implementação direta
-pass
-except Exception as e:
-print(f"Erro: e")
+from dataclasses import dataclass
+from typing import Any, Callable
 
-if name == "main":
-executar()
-</CODE>
-"""
+import ollama
 
-def load_memory():
-    if MEMORY_FILE.exists():
-        try: 
-            with open(MEMORY_FILE, 'r', encoding="utf-8") as f:
-                return json.load(f)
-        except:
-            return {}
-    return {}
+from src.actions.registry import ActionRegistry
+from src.actions.types import ActionResult
 
-def make_safe_filename(text):
-    slug = "".join(char if char.isalnum() else "_" for char in text.lower())
-    slug = "_".join(part for part in slug.split("_") if part)
-    return (slug[:50] or "script_soia")
 
-def save_memory(command, logic, file_name=None):
-    # Salva no JSON
-    memory = load_memory()
-    memory[command] = logic
-    with open(MEMORY_FILE, 'w', encoding="utf-8") as f:
-        json.dump(memory, f, ensure_ascii=False, indent=2)
-    
-    # Salva o arquivo .py físico se um nome for fornecido
-    if file_name:
-        COMMANDS_DIR.mkdir(parents=True, exist_ok=True)
-        path = COMMANDS_DIR / f"{make_safe_filename(file_name)}.py"
-        with open(path, 'w', encoding="utf-8") as f:
-            f.write(logic)
-        return str(path)
-    return None
+@dataclass
+class AssistantReply:
+    text: str
+    action_result: ActionResult | None = None
 
-def soia(prompt: str):
-    try:
+
+class OllamaProvider:
+    def __init__(self, model: str | None = None) -> None:
+        self.model = model or os.environ.get("SOIA_MODEL", "llama3.1:8b")
+
+    def chat(self, messages: list[dict[str, str]]) -> str:
         response = ollama.chat(
-            model="llama3.1:8b",
-            messages=[
-                {'role': 'system', 'content': skills},
-                {'role': 'user', 'content': prompt}
-            ]
+            model=self.model,
+            messages=messages,
+            format="json",
+            options={"temperature": 0.2},
         )
-        return response['message']['content']
-    except Exception as e:
-        if "404" in str(e) or "not found" in str(e).lower():
-            try:
-                subprocess.run("ollama pull llama3.1:8b")
-            except Exception as e:
-                return f"Error: {e}"
-            
-        return f"Error: {e}"
+        if isinstance(response, dict):
+            message = response.get("message", {})
+            content = message.get("content", "") if isinstance(message, dict) else ""
+        else:
+            message = getattr(response, "message", None)
+            content = getattr(message, "content", "") if message else ""
+        if not isinstance(content, str) or not content.strip():
+            raise ValueError("O Ollama retornou uma resposta vazia.")
+        return content
 
-def execute_dinamic_code(code: str):
-    try:
-        # Executa o código gerado
-        exec(code, globals()) 
-        return "Tarefa executada com sucesso"
-    except Exception as e:
-        return f"Erro na execução: {e}"
 
-# --- LOOP PRINCIPAL ---
+class SoiaAssistant:
+    MAX_HISTORY_MESSAGES = 20
 
-def soia_prompt(prompt: str):
-  user_input = prompt
-  memoria = load_memory()
+    def __init__(
+        self,
+        registry: ActionRegistry | None = None,
+        provider: Any | None = None,
+    ) -> None:
+        self.registry = registry or ActionRegistry()
+        self.provider = provider or OllamaProvider()
+        self.history: list[dict[str, str]] = []
 
-  # 1. Verifica se já conhece o comando
-  if user_input.lower() in memoria:
-      print("Soia: Executando...")
-      print(execute_dinamic_code(memoria[user_input.lower()]))
+    def _system_prompt(self) -> str:
+        state = self.registry.policy.store.load()
+        permissions = [
+            permission
+            for permission, allowed in state["permissions"].items()
+            if allowed
+        ]
+        roots = state["allowed_roots"]
+        return f"""
+Você é Soia, uma assistente pessoal técnica em português, executada localmente no Linux.
+Responda de forma objetiva e útil. Você não executa código e não possui acesso direto ao computador.
 
-  else:
-      resposta = soia(user_input)
-      
-      if "<CODE>" in resposta:
-          codigo = resposta.split("<CODE>")[1].split("</CODE>")[0].strip()
-          print(f"\n--- SCRIPT GERADO ---\n{codigo}\n---------------------")
-          
-          confirmar = input("Executar e salvar este novo conhecimento? (s/n): ")
-          if confirmar.lower() == 's':
-              # Executa
-              print(execute_dinamic_code(codigo))
-              
-              # Define um nome para o arquivo baseado no input ou pede ao usuário
-              nome_slug = make_safe_filename(user_input)
-              caminho = save_memory(user_input.lower(), codigo, file_name=nome_slug)
-              
-              print(f"Soia: Conhecimento salvo em {caminho} e na memória principal.")
-      else:
-          print(f"Soia: {resposta}")
+RETORNE SOMENTE UM OBJETO JSON VÁLIDO, sem Markdown, usando um destes formatos:
+{{"response": "texto para o usuário", "action": null}}
+{{"response": "explicação curta", "action": {{"name": "nome.da.acao", "arguments": {{}}}}}}
+
+Regras obrigatórias:
+- Escolha no máximo uma ação por resposta e somente da lista abaixo.
+- Nunca invente ações, argumentos, caminhos ou resultados.
+- Não produza tags <CODE>, comandos Python autoexecutáveis ou instruções para contornar permissões.
+- Não afirme que uma ação foi concluída; o programa informará o resultado real.
+- Se faltar informação ou houver risco, faça uma pergunta e use action=null.
+- Toda escrita, movimentação, abertura e comando será confirmada pelo usuário fora do modelo.
+- Permissões atualmente concedidas: {json.dumps(permissions, ensure_ascii=False)}.
+- Pastas autorizadas: {json.dumps(roots, ensure_ascii=False)}.
+- Aplicações e Ollama são locais; não solicite envio de dados a serviços externos.
+
+Ações disponíveis e seus schemas:
+{self.registry.assistant_prompt()}
+""".strip()
+
+    @staticmethod
+    def _parse_content(content: str) -> tuple[str, dict[str, Any] | None, bool]:
+        try:
+            payload = json.loads(content)
+        except (json.JSONDecodeError, TypeError):
+            return content.strip(), None, False
+        if not isinstance(payload, dict) or not isinstance(payload.get("response"), str):
+            return content.strip(), None, False
+        action = payload.get("action")
+        if action is None:
+            return payload["response"].strip(), None, True
+        if (
+            not isinstance(action, dict)
+            or not isinstance(action.get("name"), str)
+            or not isinstance(action.get("arguments", {}), dict)
+        ):
+            return payload["response"].strip(), None, False
+        return (
+            payload["response"].strip(),
+            {"name": action["name"], "arguments": action.get("arguments", {})},
+            True,
+        )
+
+    def _remember(self, role: str, content: str) -> None:
+        self.history.append({"role": role, "content": content})
+        self.history = self.history[-self.MAX_HISTORY_MESSAGES :]
+
+    def clear_history(self) -> None:
+        self.history.clear()
+
+    def ask(
+        self,
+        prompt: str,
+        *,
+        confirmer: Callable[[str], bool] | None = None,
+        dry_run: bool = False,
+    ) -> AssistantReply:
+        if not isinstance(prompt, str) or not prompt.strip():
+            return AssistantReply("Digite uma pergunta ou solicitação.")
+        if len(prompt) > 32_000:
+            return AssistantReply("A mensagem excede o limite de 32.000 caracteres.")
+
+        user_prompt = prompt.strip()
+        messages = [
+            {"role": "system", "content": self._system_prompt()},
+            *self.history,
+            {"role": "user", "content": user_prompt},
+        ]
+        try:
+            content = self.provider.chat(messages)
+        except Exception as error:
+            return AssistantReply(
+                "Não foi possível consultar o Ollama. Verifique se ele está instalado, "
+                f"se 'ollama serve' está ativo e se o modelo configurado existe. Detalhe: {error}"
+            )
+
+        text, action, valid = self._parse_content(content)
+        self._remember("user", user_prompt)
+        self._remember("assistant", content)
+        if not valid:
+            return AssistantReply(
+                text or "O modelo retornou um formato inválido; nenhuma ação foi executada."
+            )
+        if not action:
+            return AssistantReply(text)
+
+        result = self.registry.execute(
+            action["name"],
+            action["arguments"],
+            initiator="assistant",
+            dry_run=dry_run,
+            confirmer=confirmer,
+        )
+        return AssistantReply(text or result.message, result)
+
+
+def _terminal_confirmation(preview: str) -> bool:
+    print(f"\n--- PRÉVIA DA AÇÃO ---\n{preview}\n----------------------")
+    answer = input("Confirmar esta ação? [s/N]: ").strip().lower()
+    return answer in {"s", "sim"}
+
+
+def soia_prompt(prompt: str) -> AssistantReply:
+    """Compatibilidade com a entrada antiga, agora sem execução dinâmica."""
+    assistant = SoiaAssistant()
+    reply = assistant.ask(prompt, confirmer=_terminal_confirmation)
+    print(f"Soia: {reply.text}")
+    if reply.action_result:
+        result = reply.action_result
+        print(f"{result.message}")
+        if result.data.get("stdout"):
+            print(result.data["stdout"])
+        if result.data.get("stderr"):
+            print(result.data["stderr"])
+    return reply
